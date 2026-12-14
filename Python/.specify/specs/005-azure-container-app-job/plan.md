@@ -7,7 +7,7 @@
 Package the finite Python CLI into a minimal container and provide an operator runbook for Azure Container Apps Jobs. GitHub Actions will publish the tested image to a public Docker Hub repository tagged `latest`; Azure Container Apps will pull that public image. Configure Spotify credentials through Key Vault-backed Container Apps secrets and durable cache through a writable Azure Files mount. Keep cloud deployment optional to local unit tests.
 
 ## Technical context
-- **Runtime/image:** Python 3.12 slim base image; non-root runtime user; process exits with a meaningful status.
+- **Runtime/image:** Python 3.15 slim base image; non-root runtime user; process exits with a meaningful status.
 - **Image distribution:** public Docker Hub repository; GitHub Actions pushes `<namespace>/<repository>:latest` after the required tests pass on `main`.
 - **Azure:** Container Apps Job in an existing environment, managed identity for Key Vault secret resolution, Azure Files for cache; job pulls the public Docker Hub `latest` image.
 - **Configuration:** environment variables from feature 003; secrets via `secretRef`, cache at `/data`.

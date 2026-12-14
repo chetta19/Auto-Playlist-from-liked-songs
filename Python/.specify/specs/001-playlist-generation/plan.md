@@ -7,7 +7,7 @@
 Implement the playlist orchestration layer as a finite Python job using an injected Spotify API client, validated settings, and persistent-cache interface. Preserve the specified playlist names, managed-prefix boundary, grouping rules, batch size, rate-limit handling, resume behavior, and final metadata behavior. Do not implement album discovery.
 
 ## Technical context
-- **Language/runtime:** Python 3.12, `src`-layout package, invoked as `python -m auto_playlist`.
+- **Language/runtime:** Python 3.15, `src`-layout package, invoked as `python -m auto_playlist`.
 - **API:** direct Spotify Web API HTTP calls through `httpx`; the client and transport are injectable so tests use canned HTTP responses.
 - **State:** cache and progress abstractions from feature 004; all state under `CACHE_DIR`.
 - **Tests:** `pytest` unit tests with deterministic mocked API responses via `httpx.MockTransport`; no network access or live credentials.

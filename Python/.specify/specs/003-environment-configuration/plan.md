@@ -7,7 +7,7 @@
 Build a single startup configuration boundary that reads and validates all runtime settings from environment variables before authentication, filesystem mutation, or Spotify playlist changes. Keep secret values out of diagnostics and align defaults with the approved feature specs.
 
 ## Technical context
-- **Language/runtime:** Python 3.12; standard-library `os.environ` and `dataclasses` are sufficient; avoid a configuration framework unless implementation needs justify it.
+- **Language/runtime:** Python 3.15; standard-library `os.environ` and `dataclasses` are sufficient; avoid a configuration framework unless implementation needs justify it.
 - **Inputs:** environment variables only; Key Vault values arrive through Container Apps secret references.
 - **Validation:** pure parser/validator returning an immutable settings object; no Spotify/Azure dependency.
 - **Tests:** `pytest` with isolated environment fixtures and non-secret placeholder credential strings.

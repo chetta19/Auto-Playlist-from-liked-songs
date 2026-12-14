@@ -7,7 +7,7 @@
 Implement a small filesystem-backed cache under one validated `CACHE_DIR` with atomic JSON/checkpoint writes, safe restart behavior, and no token storage. Keep the storage boundary independent of Spotify so tests can cover recovery and failures in temporary directories.
 
 ## Technical context
-- **Language/runtime:** Python 3.12; `pathlib`, `json`, and same-filesystem temporary files plus `os.replace` for atomic replacement.
+- **Language/runtime:** Python 3.15; `pathlib`, `json`, and same-filesystem temporary files plus `os.replace` for atomic replacement.
 - **Storage:** Azure Files mounted at `/data` in deployment; local filesystem adapter for development and tests.
 - **Concurrency:** one execution per account/cache path; no distributed lock in v1.
 - **Tests:** `pytest` with `tmp_path`, fault-injection filesystem adapters where helpful, and mocked Spotify behavior for resume tests.

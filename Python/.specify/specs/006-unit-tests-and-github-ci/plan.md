@@ -7,7 +7,7 @@
 Establish a deterministic test suite for the Python package and a GitHub Actions workflow that runs it on every pull request to `main`. Make the resulting stable check mandatory in repository branch protection so a failed, skipped, or pending test run cannot be merged. After tests pass on a trusted push to `main`, publish the image to the configured public Docker Hub repository with the `latest` tag.
 
 ## Technical context
-- **Language/runtime:** Python 3.12 in a clean GitHub-hosted runner.
+- **Language/runtime:** Python 3.15 in a clean GitHub-hosted runner.
 - **Test runner:** `pytest`; test dependencies declared in `pyproject.toml` and installed without production secrets.
 - **Mocking:** inject HTTP transports (e.g. `httpx.MockTransport`) returning canned Spotify API/token responses; use `tmp_path` for cache tests and fake clocks for token expiry.
 - **Workflow:** GitHub Actions YAML under repository-root `.github/workflows/`; test job runs for pull requests targeting `main`, and an image publish job runs on trusted pushes to `main` after tests pass.

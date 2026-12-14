@@ -7,7 +7,7 @@
 Implement Spotify OAuth refresh and authenticated API transport without browser interaction. Load credentials from environment-backed configuration, exchange the refresh token directly with Spotify, and provide a reusable client that refreshes access tokens safely and can be exercised entirely through mocked HTTP responses.
 
 ## Technical context
-- **Language/runtime:** Python 3.12; shared `httpx` client from the `src/auto_playlist` package.
+- **Language/runtime:** Python 3.15; shared `httpx` client from the `src/auto_playlist` package.
 - **OAuth:** HTTPS request to Spotify's token endpoint using the refresh-token grant and configured client credentials.
 - **API:** direct HTTPS calls to Spotify Web API; bearer token managed in memory only.
 - **Tests:** `pytest` plus `httpx.MockTransport`; fixed fake tokens, deterministic expiry clock, no real credentials/network.
