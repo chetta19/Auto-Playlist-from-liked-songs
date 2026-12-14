@@ -22,7 +22,7 @@
 - [x] T008 Add tests for missing credentials, malformed booleans/integers, numeric boundaries, cache path handling, and secret-safe errors.
 - [x] T009 Add an integration-level unit test with mocked dependencies proving invalid config causes no filesystem mutation or Spotify request.
 - [x] T010 Update the environment-variable table in `Python/README.md` to match the model and settings tests.
-- [ ] T011 Run the complete unit suite and verify the required `Python unit tests` GitHub check passes before merge.
+- [x] T011 Run the complete unit suite and verify the required `Python unit tests` GitHub check passes before merge.
 
 ## Completion criteria
 All documented settings are read and validated before side effects; defaults and errors match `spec.md`; configuration tests pass without Spotify/Azure access or real credentials.

@@ -26,7 +26,7 @@
 - [x] T012 Add mocked API tests for pagination, managed-playlist isolation, 40-item batching, and rate-limit retry behavior.
 - [x] T013 Add mocked restart/failure tests for fresh-run clearing, resume behavior, pending-addition recovery, and success-only cleanup.
 - [x] T014 Add tests proving unrelated playlists are never cleared or mutated and no album-discovery behavior is invoked.
-- [ ] T015 Run the complete unit suite and verify the required `Python unit tests` GitHub check passes before merge.
+- [x] T015 Run the complete unit suite and verify the required `Python unit tests` GitHub check passes before merge.
 
 ## Completion criteria
 All functional requirements and acceptance scenarios in `spec.md` are covered by deterministic mocked unit tests, and the required CI check is green. No live Spotify credentials or network access are used by the unit suite.

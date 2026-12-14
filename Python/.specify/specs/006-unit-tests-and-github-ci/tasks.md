@@ -23,7 +23,7 @@
 ## Phase 3: Required GitHub Actions test gate
 
 - [x] T011 Add a GitHub Actions workflow triggered for every pull request targeting `main` and, as planned, trusted pushes/manual dispatch.
-- [ ] T012 Verify the package/test dependencies install and the complete unit suite passes in a clean Python 3.15 GitHub Actions runner; fail on test errors or zero collected tests.
+- [x] T012 Verify the package/test dependencies install and the complete unit suite passes in a clean Python 3.15 GitHub Actions runner; fail on test errors or zero collected tests.
 - [x] T013 Ensure the `Python unit tests` check is stable, visible, not `continue-on-error`, and not skipped by path filters on relevant PRs.
 - [ ] T014 Configure `Python unit tests` as a required status check in the `main` branch ruleset/protection; verify failed, pending, cancelled, or skipped checks block merging.
 - [x] T015 Verify test output and reports do not expose secrets or tokens.

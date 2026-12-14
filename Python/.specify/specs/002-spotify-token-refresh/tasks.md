@@ -25,7 +25,7 @@
 - [x] T011 Add mocked API tests for pagination, `Retry-After`, bounded retry exhaustion, and transient failures.
 - [x] T012 Add log/exception redaction tests covering client ID, client secret, access token, refresh token, authorization header, and token payload.
 - [x] T013 Verify the unit-test suite runs without external network, real credentials, Spotify, or Azure access.
-- [ ] T014 Run the complete unit suite and verify the required `Python unit tests` GitHub check passes before merge.
+- [x] T014 Run the complete unit suite and verify the required `Python unit tests` GitHub check passes before merge.
 
 ## Phase 4: Local first-time authorization helper
 

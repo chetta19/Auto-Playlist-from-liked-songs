@@ -25,7 +25,7 @@
 - [x] T011 Add fault-injection tests for read-only/unavailable storage, failed write/replace, malformed JSON, and interrupted writes.
 - [x] T012 Add mocked-Spotify restart tests for resume offsets, pending additions, and failed/successful cleanup paths.
 - [x] T013 Add tests asserting cache files remain within the configured directory and token-like values are not persisted.
-- [ ] T014 Run the complete unit suite and verify the required `Python unit tests` GitHub check passes before merge.
+- [x] T014 Run the complete unit suite and verify the required `Python unit tests` GitHub check passes before merge.
 
 ## Completion criteria
 The cache is persistent under one configurable directory, recovers safely after interruption, fails before Spotify mutations when unavailable, and passes isolated filesystem plus mocked API tests.
