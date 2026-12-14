@@ -90,14 +90,14 @@ After implementation supplies a Dockerfile, build the image from the `Python/` d
 4. Enable a schedule only after confirming the managed-playlist clearing/rebuild behavior is acceptable. Monitor failed executions and Spotify rate-limit/authentication errors.
 5. For an invalid/revoked refresh token, update the Key Vault-backed secret using the one-time user-consent process and rerun. For storage failures, check mount configuration, share availability, and write permissions.
 
-## Specification index
+## Specification and plan index
 
-- [Playlist generation parity](.specify/specs/001-playlist-generation/spec.md)
-- [Headless Spotify authentication and token refresh](.specify/specs/002-spotify-token-refresh/spec.md)
-- [Environment-based job configuration](.specify/specs/003-environment-configuration/spec.md)
-- [Persistent mounted cache and resume](.specify/specs/004-persistent-cache/spec.md)
-- [Azure Container Apps Job deployment](.specify/specs/005-azure-container-app-job/spec.md)
-- [Required mocked unit tests and GitHub CI merge gate](.specify/specs/006-unit-tests-and-github-ci/spec.md)
+- [Playlist generation parity spec](.specify/specs/001-playlist-generation/spec.md) · [plan](.specify/specs/001-playlist-generation/plan.md)
+- [Headless Spotify authentication and token refresh spec](.specify/specs/002-spotify-token-refresh/spec.md) · [plan](.specify/specs/002-spotify-token-refresh/plan.md)
+- [Environment-based job configuration spec](.specify/specs/003-environment-configuration/spec.md) · [plan](.specify/specs/003-environment-configuration/plan.md)
+- [Persistent mounted cache and resume spec](.specify/specs/004-persistent-cache/spec.md) · [plan](.specify/specs/004-persistent-cache/plan.md)
+- [Azure Container Apps Job deployment spec](.specify/specs/005-azure-container-app-job/spec.md) · [plan](.specify/specs/005-azure-container-app-job/plan.md)
+- [Required mocked unit tests and GitHub CI merge gate spec](.specify/specs/006-unit-tests-and-github-ci/spec.md) · [plan](.specify/specs/006-unit-tests-and-github-ci/plan.md)
 - [Python port constitution](.specify/memory/constitution.md)
 
 ## Security note
