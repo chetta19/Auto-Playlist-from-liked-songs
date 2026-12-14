@@ -9,11 +9,11 @@ The Python program will be a headless, finite-running port of the existing .NET 
 1. Read required Spotify credentials and optional behavior settings from environment variables.
 2. Exchange a pre-provisioned Spotify refresh token directly with Spotify for an access token. It will not open a browser or host a callback listener.
 3. Load its managed-playlist cache and progress state from `CACHE_DIR` (default `/data`), which should be an Azure Files mount in Azure.
-4. Page through liked tracks and maintain playlists named with the `Liked Songs - ` prefix. Existing options include decade, user, year, recent likes, genre, artist, and discover-rest-of-album playlists.
+4. Page through liked tracks and maintain playlists named with the `Liked Songs - ` prefix. Existing options include decade, user, year, recent likes, genre, and artist playlists.
 5. Batch playlist writes, apply bounded API retries/pacing, persist progress for restart recovery, and log operational progress without logging secrets.
 6. Finalize managed playlist descriptions/visibility as the .NET version does, remove transient checkpoint state on success, and exit with a status suitable for Container Apps Job success/failure reporting.
 
-The job only manages playlists with the `Liked Songs - ` prefix. Current effective configuration defaults are year, genre, artist, and album discovery enabled; minimum album year `2021`; minimum liked songs per artist `25`. These settings will be overridable using environment variables below. A fresh run without a saved checkpoint clears managed playlists before rebuilding them; operators should review this behavior before the first production run.
+The job only manages playlists with the `Liked Songs - ` prefix. Current effective defaults for the in-scope features are year, genre, and artist playlists enabled, with a minimum of `25` liked tracks per artist. These settings will be overridable using environment variables below. A fresh run without a saved checkpoint clears managed playlists before rebuilding them; operators should review this behavior before the first production run.
 
 ## Planned environment variables
 
@@ -26,8 +26,6 @@ The job only manages playlists with the `Liked Songs - ` prefix. Current effecti
 | `PLAYLIST_BY_YEAR` | No | `true` | Create per-year playlists. |
 | `PLAYLIST_BY_GENRE` | No | `true` | Create selected genre playlists. |
 | `PLAYLIST_BY_ARTIST` | No | `true` | Create artist playlists. |
-| `PLAYLIST_DISCOVER_ALBUMS` | No | `true` | Add unliked songs from qualifying liked albums to discover playlists. |
-| `PLAYLIST_DISCOVER_MIN_YEAR` | No | `2021` | Earliest album release year to discover. |
 | `PLAYLIST_ARTIST_MIN_LIKES` | No | `25` | Minimum liked tracks required for an artist playlist. |
 | `SPOTIFY_REQUEST_DELAY_MS` | No | `2500` | Pacing delay between Spotify operations. |
 | `SPOTIFY_RETRY_MAX_ATTEMPTS` | No | `10` | Maximum bounded retry attempts. |

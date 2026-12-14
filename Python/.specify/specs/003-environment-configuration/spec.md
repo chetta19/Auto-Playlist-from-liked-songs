@@ -9,7 +9,7 @@ As an operator, I want to configure Spotify credentials, playlist behavior, cach
 - **FR-001:** All runtime settings MUST be read from environment variables; secrets MUST have no insecure source-code or image defaults.
 - **FR-002:** The job MUST validate configuration before any Spotify mutations and fail fast with the variable name and expected format, never echoing secret values.
 - **FR-003:** Boolean settings MUST accept documented case-insensitive true/false forms and reject ambiguous values.
-- **FR-004:** Defaults MUST preserve the effective behavior of the current appsettings: playlist by year enabled, by genre enabled, by artist enabled, album discovery enabled, minimum discovery year `2021`, minimum liked tracks per artist `25`. Other safe defaults (cache directory, batch pacing and retry limits) MUST be documented in `Python/README.md`.
+- **FR-004:** Defaults MUST preserve the effective behavior of the current appsettings for the in-scope features: playlist by year enabled, by genre enabled, and by artist enabled, with minimum liked tracks per artist `25`. Other safe defaults (cache directory, batch pacing and retry limits) MUST be documented in `Python/README.md`.
 - **FR-005:** The settings below MUST be supported. Exact identifiers are proposed for the Python implementation and should remain stable after review.
 
 | Environment variable | Type | Required | Proposed default / meaning |
@@ -21,8 +21,6 @@ As an operator, I want to configure Spotify credentials, playlist behavior, cach
 | `PLAYLIST_BY_YEAR` | boolean | No | `true` |
 | `PLAYLIST_BY_GENRE` | boolean | No | `true` |
 | `PLAYLIST_BY_ARTIST` | boolean | No | `true` |
-| `PLAYLIST_DISCOVER_ALBUMS` | boolean | No | `true` |
-| `PLAYLIST_DISCOVER_MIN_YEAR` | integer | No | `2021`; positive year required when discovery is enabled |
 | `PLAYLIST_ARTIST_MIN_LIKES` | integer | No | `25`; non-negative |
 | `SPOTIFY_REQUEST_DELAY_MS` | integer | No | `2500`; non-negative pacing delay between operations |
 | `SPOTIFY_RETRY_MAX_ATTEMPTS` | integer | No | `10`; positive bounded retry count |
