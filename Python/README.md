@@ -1,6 +1,6 @@
 # Python version: specification and Azure Container Apps runbook (draft)
 
-> **Status: specification only.** This folder currently contains feature specifications and this planned operator guide. It does not yet contain a Python script, dependencies, a Dockerfile, or deployable Azure resources. This PR intentionally does not implement application code. The runbook below describes the intended first-release workflow; commands and exact Azure resource properties will be validated when implementation begins.
+> **Status: specification only.** This folder currently contains feature specifications and this planned operator guide. It does not yet contain a Python script, dependencies, a Dockerfile, a GitHub Actions workflow, or deployable Azure resources. This PR intentionally does not implement application code. The runbook below describes the intended first-release workflow; commands and exact Azure resource properties will be validated when implementation begins.
 
 ## What the planned Python job does
 
@@ -31,6 +31,14 @@ The job only manages playlists with the `Liked Songs - ` prefix. Current effecti
 | `SPOTIFY_RETRY_MAX_ATTEMPTS` | No | `10` | Maximum bounded retry attempts. |
 
 The eventual implementation will validate values on startup. Store only the three Spotify credentials as secrets; playlist options and pacing values are ordinary environment variables. Exact boolean formats and supported limits will be documented with the implementation.
+
+## Unit tests and required GitHub CI gate (planned)
+
+The Python implementation MUST include unit tests for each feature, including success, error, and boundary cases. Spotify API and token-endpoint behavior MUST be exercised with deterministic mocked responses; unit tests must not call Spotify or Azure, require real credentials, or depend on external network access. Cache tests should use temporary directories and simulate storage errors where relevant.
+
+A GitHub Actions workflow MUST run the complete Python unit-test suite for every pull request targeting `main`. Its stable status check (proposed name: `Python unit tests`) MUST be configured as required by the repository's merge policy. A failed, pending, cancelled, skipped, or missing required check must block merging. The CI job must not access production secrets or cloud resources. Azure deployment checks are separate and do not replace this test gate.
+
+These are specification requirements only: this documentation-only change does not add the test suite, workflow, or repository branch-protection settings. Those must be delivered and enabled with the Python implementation before it is eligible to merge.
 
 ## Azure Container Apps Job setup (planned)
 
@@ -89,6 +97,7 @@ After implementation supplies a Dockerfile, build the image from the `Python/` d
 - [Environment-based job configuration](.specify/specs/003-environment-configuration/spec.md)
 - [Persistent mounted cache and resume](.specify/specs/004-persistent-cache/spec.md)
 - [Azure Container Apps Job deployment](.specify/specs/005-azure-container-app-job/spec.md)
+- [Required mocked unit tests and GitHub CI merge gate](.specify/specs/006-unit-tests-and-github-ci/spec.md)
 - [Python port constitution](.specify/memory/constitution.md)
 
 ## Security note

@@ -16,6 +16,10 @@ As an operator running scheduled or retried Container Apps Jobs, I want progress
 - **FR-008:** The first release MUST document that only one job execution may use a given cache directory/account at a time. Concurrent execution and distributed locking are out of scope.
 - **FR-009:** Operators MUST mount persistent Azure Files storage at the same path as `CACHE_DIR` (default `/data`) and grant the container write access. Ephemeral container filesystem storage alone does not meet the persistence requirement.
 
+## Unit-test expectations
+- Cache tests MUST use temporary directories and deterministic mocked filesystem failures where needed; they MUST verify serialization, atomic replacement, checkpoint recovery, pending-write recovery, malformed-state handling, and cleanup.
+- Resume and cache tests that exercise Spotify behavior MUST use mocked API responses and MUST NOT require external network access or real credentials.
+
 ## Acceptance scenarios
 1. **Restart recovery:** Given processing stops after a checkpoint, when the next execution uses the same mounted storage, then it resumes at the saved offset and considers pending additions without restarting from the beginning.
 2. **Fresh execution:** Given no cache/progress files exist, when the first run starts, then it discovers managed playlists and initializes fresh progress.

@@ -15,6 +15,10 @@ As an operator of an Azure Container Apps Job, I want it to authenticate directl
 - **FR-007:** The runtime MUST honor access-token expiry and refresh as needed during a long execution. It MUST not require a new browser grant just because an access token expires.
 - **FR-008:** Refresh-token state is provisioned and rotated by the operator in Key Vault; the job MUST NOT write credentials or replacement refresh tokens into the mounted cache. If Spotify returns a replacement refresh token, the job must safely use it for the current process and clearly alert the operator that the Key Vault value may need rotation before the next run.
 
+## Unit-test expectations
+- Authentication tests MUST use a mocked token endpoint/API with fixture responses for valid refresh, rejected credentials, expired/revoked refresh token, access-token expiry, and an optional replacement refresh token.
+- Tests MUST verify authorization headers/refresh behavior and secret redaction without using live Spotify credentials or network access.
+
 ## Acceptance scenarios
 1. **Successful headless startup:** Given valid client credentials and a valid refresh token injected as environment variables, when the job starts, then it obtains an access token and begins API requests without opening a browser or listening for a callback.
 2. **Access-token expiry:** Given the access token expires while processing, when another API request is needed, then authentication refreshes it without user interaction.

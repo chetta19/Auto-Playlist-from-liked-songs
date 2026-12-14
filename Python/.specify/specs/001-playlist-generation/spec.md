@@ -28,6 +28,11 @@ As the owner of a Spotify account, I want a headless Python job to process my li
 - **FR-005:** The job MUST report progress and a non-zero exit status for unrecoverable errors; logs MUST identify the operation without exposing secrets or tokens.
 - **FR-006:** A successful run MUST remove transient resume/pending-write state while retaining the managed-playlist cache needed by subsequent runs.
 
+## Unit-test expectations
+- Playlist logic MUST be tested with a mocked Spotify client/API that returns deterministic fixture responses for user profile, liked-track pages, managed/unmanaged playlists, and playlist mutation requests.
+- Tests MUST cover pagination, managed-playlist isolation, feature toggles, artist thresholds, bounded 40-item batches, rate-limit retry behavior, and fresh-run versus resumed-run handling.
+- Tests MUST assert requests and resulting playlist operations; they MUST NOT call Spotify, Azure, or any external network service.
+
 ## Acceptance scenarios
 1. **Existing managed playlists:** Given managed and unrelated playlists exist, when a fresh job runs, then only managed playlists are cleared and rebuilt; unrelated playlists are unchanged.
 2. **Feature switches:** Given a playlist feature is disabled through configuration, when tracks are processed, then the corresponding playlist category is not created or updated.

@@ -16,6 +16,10 @@ As an operator, I want to build and configure the Python application as an Azure
 - **FR-008:** Documentation MUST include an operational checklist for verifying a manual run, inspecting redacted logs, handling failed executions, updating Key Vault secrets, and avoiding overlapping executions against the same cache directory/account.
 - **FR-009:** All deployment steps and identifiers MUST be marked as examples/placeholders where tenant, subscription, resource group, region, registry, and secret names vary. A production deployment must not assume a specific tenant or embed credentials.
 
+## Unit-test expectations
+- The job entry point and exit-code behavior MUST have unit tests using mocked configuration, Spotify API responses, token endpoint responses, and storage/cache failures.
+- These tests MUST not provision Azure resources, read real Key Vault secrets, contact Azure/Spotify, or require credentials. Azure deployment itself is covered by a separate operator validation checklist, not by unit tests.
+
 ## Acceptance scenarios
 1. **Manual test:** Given the image, managed identity, Key Vault references, and mounted share are configured, when the operator starts a manual job execution, then the job can read secrets, write cache files to the share, call Spotify, and return a meaningful exit status.
 2. **Scheduled operation:** Given a valid cron expression and job configuration, when a scheduled execution starts, then it runs without an interactive login and uses the same persistent cache share.

@@ -28,6 +28,10 @@ As an operator, I want to configure Spotify credentials, playlist behavior, cach
 - **FR-006:** Each setting MUST be documented with its Azure Container Apps secret or ordinary environment-variable mapping. Sensitive values MUST only be set through secret references.
 - **FR-007:** A configured cache directory that does not exist MAY be created at startup. If it is not writable, the job MUST fail before Spotify mutations begin.
 
+## Unit-test expectations
+- Configuration tests MUST isolate environment variables and cover documented defaults, valid overrides, accepted boolean spellings, missing required secrets, malformed values, and boundary validation.
+- Test fixtures MUST use fake non-secret credential values and MUST NOT contact Spotify or Azure.
+
 ## Acceptance scenarios
 1. **Default configuration:** Given required Spotify secrets and no optional settings, when startup validation runs, then the documented defaults above are applied.
 2. **Environment override:** Given `PLAYLIST_BY_ARTIST=false` and `PLAYLIST_ARTIST_MIN_LIKES=12`, when the job starts, then artist playlists are disabled and the parsed threshold is 12.
