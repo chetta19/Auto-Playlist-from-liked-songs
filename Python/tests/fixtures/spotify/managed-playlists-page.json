@@ -1,0 +1,8 @@
+{
+  "items": [
+    {"id": "fake-managed-playlist", "name": "Liked Songs - 2020s", "tracks": {"total": 1}},
+    {"id": "fake-unmanaged-playlist", "name": "Weekend Mix", "tracks": {"total": 12}}
+  ],
+  "next": null,
+  "total": 2
+}

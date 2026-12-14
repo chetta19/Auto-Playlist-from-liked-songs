@@ -1,0 +1,5 @@
+{
+  "id": "fake-artist-id",
+  "name": "Mock Artist",
+  "genres": ["alternative metal", "indie rock"]
+}
