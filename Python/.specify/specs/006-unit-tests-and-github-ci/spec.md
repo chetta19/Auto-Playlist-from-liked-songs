@@ -16,6 +16,10 @@ As a reviewer, I want the Python unit-test suite to run automatically in GitHub 
 - **FR-008:** CI output and test reports MUST not print secrets, tokens, authorization headers, or sensitive response payloads.
 - **FR-009:** Test failures MUST be visible in GitHub Actions logs and linked to the PR check, with sufficient failure context to identify the failing test.
 - **FR-010:** A separate Azure deployment/manual validation checklist MAY be used for cloud integration. It MUST NOT replace or weaken the required mocked unit-test gate.
+- **FR-011:** After the required unit tests pass on a trusted push to `main`, GitHub Actions MUST build and publish the container image to a configured public Docker Hub repository with the mutable `latest` tag. Pull-request workflows MUST run tests but MUST NOT publish images.
+- **FR-012:** The image-publishing job MUST depend on successful completion of the unit-test job and MUST use protected GitHub Actions secrets for Docker Hub authentication (for example, `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`). Those secrets MUST NOT be exposed to pull-request jobs or printed in logs.
+- **FR-013:** The public Docker Hub namespace and repository MUST be configurable as non-secret workflow variables; the published image MUST be pullable by Azure Container Apps from the public repository without placing Docker Hub push credentials in the container or Python runtime.
+- **FR-014:** The workflow MUST publish/overwrite the `latest` tag only after tests succeed. Documentation MUST state that `latest` is mutable and define how the Container Apps Job is updated/refreshed to use the new image after publication.
 
 ## Acceptance scenarios
 1. **Pull request triggers tests:** Given a pull request targets `main`, when the CI workflow runs, then the Python unit-test suite executes using mocked Spotify/API responses and publishes a check on the PR.
@@ -24,6 +28,8 @@ As a reviewer, I want the Python unit-test suite to run automatically in GitHub 
 4. **No live credentials/services:** Given the suite runs in GitHub Actions, when tests execute, then they use fake values and mock responses without contacting Spotify, Key Vault, or Azure.
 5. **No accidental skip:** Given the test command or test discovery fails or collects no required tests, when CI runs, then the job fails rather than reporting a misleading green result.
 6. **Secret-safe reporting:** Given a mocked authentication test fails, when its logs and reports are inspected, then credentials and token values are absent.
+7. **Publish only tested main:** Given a commit is pushed to `main`, when the tests pass, then a dependent publish job pushes the container image tagged `latest` to the configured public Docker Hub repository; if tests fail, the image is not published.
+8. **No publishing on pull requests:** Given a pull request runs the unit-test workflow, when its checks execute, then Docker Hub publishing credentials are unavailable and no image is pushed.
 
 ## Out of scope
 - Running a live Spotify/Azure integration test on every pull request.

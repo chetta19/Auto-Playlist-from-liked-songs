@@ -36,9 +36,11 @@ The eventual implementation will validate values on startup. Store only the thre
 
 The Python implementation MUST include unit tests for each feature, including success, error, and boundary cases. Spotify API and token-endpoint behavior MUST be exercised with deterministic mocked responses; unit tests must not call Spotify or Azure, require real credentials, or depend on external network access. Cache tests should use temporary directories and simulate storage errors where relevant.
 
-A GitHub Actions workflow MUST run the complete Python unit-test suite for every pull request targeting `main`. Its stable status check (proposed name: `Python unit tests`) MUST be configured as required by the repository's merge policy. A failed, pending, cancelled, skipped, or missing required check must block merging. The CI job must not access production secrets or cloud resources. Azure deployment checks are separate and do not replace this test gate.
+A GitHub Actions workflow MUST run the complete Python unit-test suite for every pull request targeting `main`. Its stable status check (proposed name: `Python unit tests`) MUST be configured as required by the repository's merge policy. A failed, pending, cancelled, skipped, or missing required check must block merging. The unit-test job must not access production secrets or cloud resources. Azure deployment checks are separate and do not replace this test gate.
 
-These are specification requirements only: this documentation-only change does not add the test suite, workflow, or repository branch-protection settings. Those must be delivered and enabled with the Python implementation before it is eligible to merge.
+After tests pass on a trusted push to `main`, GitHub Actions MUST build and publish the container image to the configured **public Docker Hub repository** with the `latest` tag. Pull requests run tests but do not publish images. Docker Hub push credentials must be stored as protected GitHub Actions secrets and must not be exposed to pull-request jobs. The Azure Container Apps Job will pull the public `<dockerhub-namespace>/<image-repository>:latest` image; `latest` is mutable, so the deployment runbook must explain how to refresh the job after a new image is published.
+
+These are specification requirements only: this documentation-only change does not add the test suite, workflow, Docker image, or repository branch-protection settings. Those must be delivered and enabled with the Python implementation before it is eligible to merge.
 
 ## Azure Container Apps Job setup (planned)
 
@@ -46,9 +48,10 @@ This is a step-by-step deployment outline, not an executable deployment script. 
 
 ### 1. Prerequisites
 
-- An Azure subscription with permission to create Azure Container Apps environments/jobs, Azure Container Registry, Azure Files storage, managed identities, and Key Vault access assignments.
+- An Azure subscription with permission to create Azure Container Apps environments/jobs, Azure Files storage, managed identities, and Key Vault access assignments.
 - Azure CLI with the Container Apps extension/features required by the current Azure CLI release.
-- A Spotify developer application and the Python image source (to be added in a later implementation PR).
+- A Spotify developer application, a public Docker Hub repository, and the Python image source (to be added in a later implementation PR).
+- GitHub repository access to configure protected Docker Hub publishing secrets and the required test status check.
 - A dedicated resource group, Azure region, and Container Apps environment. Choose a supported region and networking setup for your organization.
 
 ### 2. Prepare Spotify user authorization and Key Vault
@@ -68,13 +71,15 @@ This is a step-by-step deployment outline, not an executable deployment script. 
 4. Set `CACHE_DIR=/data` in the job environment. Verify that the job identity/runtime can write to the mount before allowing a production run.
 5. Use the same share and cache path for subsequent executions. Do not run overlapping executions against the same account/cache directory; the initial design does not include a distributed lock.
 
-### 4. Build and publish the application image
+### 4. Publish the application image to Docker Hub
 
-After implementation supplies a Dockerfile, build the image from the `Python/` directory, tag it for your Azure Container Registry, authenticate using an approved identity-based workflow, and push it to the registry. Configure the Container Apps Job to pull that image using managed identity or the registry's approved authentication method. Do not pass Spotify credentials as build arguments or bake them into the image.
+After implementation supplies the Dockerfile and GitHub Actions workflow, configure the Docker Hub namespace and public repository as non-secret workflow variables. Store a Docker Hub username and scoped push token as protected GitHub Actions secrets. The workflow must run unit tests first and publish only after tests pass on a trusted push to `main`; it must not publish from pull-request workflows. The published image reference will be `<dockerhub-namespace>/<image-repository>:latest`.
+
+Do not pass Spotify credentials as build arguments or bake them into the image. Do not give Docker Hub push credentials to the test job or expose them to pull-request code. Because `latest` is mutable, follow the documented Container Apps update/refresh procedure after a new image is published and verify the job template/revision points at the expected image before execution.
 
 ### 5. Create and configure the Container Apps Job
 
-1. Create a Container Apps Job in the chosen Container Apps environment and select the published Python image.
+1. Create a Container Apps Job in the chosen Container Apps environment and configure it to pull the public Docker Hub image `<dockerhub-namespace>/<image-repository>:latest`. The job needs no Docker Hub push credentials for a public image.
 2. Configure the job as a finite execution with bounded timeout/retry settings appropriate to the size of the liked-songs library.
 3. Attach the Key Vault-backed secret references and map them to the required Spotify environment variables.
 4. Add the cache volume and mount it at `/data`; set `CACHE_DIR=/data`.
@@ -85,10 +90,11 @@ After implementation supplies a Dockerfile, build the image from the `Python/` d
 ### 6. Validate and operate
 
 1. Start one manual execution before enabling a schedule. Confirm that the job resolves Key Vault secrets, writes files to the Azure Files mount, and can reach Spotify's API.
-2. Review logs for authentication, pagination, rate-limit handling, playlist progress, and final completion. Confirm the job exit code and playlist changes in Spotify.
-3. Verify persistence by confirming cache state remains on the share and is visible to a later execution.
-4. Enable a schedule only after confirming the managed-playlist clearing/rebuild behavior is acceptable. Monitor failed executions and Spotify rate-limit/authentication errors.
-5. For an invalid/revoked refresh token, update the Key Vault-backed secret using the one-time user-consent process and rerun. For storage failures, check mount configuration, share availability, and write permissions.
+2. After a new `latest` image is published, follow the configured Container Apps update/refresh procedure before the next run; verify the job template/revision is set to the public Docker Hub `latest` image. A running execution is not updated in place.
+3. Review logs for authentication, pagination, rate-limit handling, playlist progress, and final completion. Confirm the job exit code and playlist changes in Spotify.
+4. Verify persistence by confirming cache state remains on the share and is visible to a later execution.
+5. Enable a schedule only after confirming the managed-playlist clearing/rebuild behavior is acceptable. Monitor failed executions and Spotify rate-limit/authentication errors.
+6. For an invalid/revoked refresh token, update the Key Vault-backed secret using the one-time user-consent process and rerun. For storage failures, check mount configuration, share availability, and write permissions.
 
 ## Specification and plan index
 
