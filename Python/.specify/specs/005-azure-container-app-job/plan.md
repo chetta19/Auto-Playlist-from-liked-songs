@@ -1,7 +1,7 @@
 # Implementation Plan: Azure Container Apps Job deployment
 
 **Spec:** `spec.md`  
-**Status:** Proposed — planning only; no implementation is included in this change.
+**Status:** Implementation work is tracked in this PR.
 
 ## Summary
 Package the finite Python CLI into a minimal container and provide an operator runbook for Azure Container Apps Jobs. GitHub Actions will publish the tested image to a public Docker Hub repository tagged `latest`; Azure Container Apps will pull that public image. Configure Spotify credentials through Key Vault-backed Container Apps secrets and durable cache through a writable Azure Files mount. Keep cloud deployment optional to local unit tests.
@@ -26,7 +26,7 @@ Package the finite Python CLI into a minimal container and provide an operator r
 ## Project structure additions
 - `Python/Dockerfile` and `Python/.dockerignore` — container image definition and exclusions.
 - `Python/pyproject.toml` (and a reproducible lock strategy) — package and runtime dependencies.
-- `.github/workflows/python-tests.yml` — required test check; `.github/workflows/python-image.yml` (or a dependent publish job in the same workflow) — build/push `latest` to public Docker Hub after tests pass on `main`.
+- `.github/workflows/python-tests-and-publish.yml` — required test check and a dependent publisher job that pushes `latest` to public Docker Hub after tests pass on `main`.
 - `Python/README.md` — maintained step-by-step operator runbook and environment variable reference, including the Docker Hub image reference and refresh procedure.
 - Optional deployment templates should be added only after selecting Bicep/ARM/Terraform and must not duplicate secrets.
 

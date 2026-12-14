@@ -1,7 +1,7 @@
 # Implementation Plan: Required mocked unit tests and GitHub CI merge gate
 
 **Spec:** `spec.md`  
-**Status:** Proposed — planning only; no implementation is included in this change.
+**Status:** Implementation work is tracked in this PR.
 
 ## Summary
 Establish a deterministic test suite for the Python package and a GitHub Actions workflow that runs it on every pull request to `main`. Make the resulting stable check mandatory in repository branch protection so a failed, skipped, or pending test run cannot be merged. After tests pass on a trusted push to `main`, publish the image to the configured public Docker Hub repository with the `latest` tag.
@@ -31,8 +31,7 @@ Establish a deterministic test suite for the Python package and a GitHub Actions
 - `Python/pyproject.toml` — runtime and development/test dependencies plus pytest configuration.
 - `Python/tests/unit/` — unit tests for each implemented feature.
 - `Python/tests/fixtures/spotify/` — sanitized mocked HTTP responses.
-- `.github/workflows/python-tests.yml` — pull-request test workflow at repository root.
-- `.github/workflows/python-image.yml` (or a publish job in the same workflow) — dependent `main`-branch Docker Hub publisher.
+- `.github/workflows/python-tests-and-publish.yml` — pull-request test workflow and dependent `main`-branch Docker Hub publisher at repository root.
 - GitHub Actions secrets — `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (or equivalent names) with publisher-only access; never exposed to PR test jobs.
 - GitHub Actions variables — public Docker Hub namespace and repository name.
 - Repository settings — required check/branch protection for `main`, configured by an authorized maintainer; Docker Hub target must be a public repository.

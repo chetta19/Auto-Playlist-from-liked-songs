@@ -1,7 +1,7 @@
 # Implementation Plan: Playlist generation parity
 
 **Spec:** `spec.md`  
-**Status:** Proposed — planning only; no implementation is included in this change.
+**Status:** Implementation work is tracked in this PR.
 
 ## Summary
 Implement the playlist orchestration layer as a finite Python job using an injected Spotify API client, validated settings, and persistent-cache interface. Preserve the specified playlist names, managed-prefix boundary, grouping rules, batch size, rate-limit handling, resume behavior, and final metadata behavior. Do not implement album discovery.
@@ -16,7 +16,7 @@ Implement the playlist orchestration layer as a finite Python job using an injec
 ## Design
 - Keep orchestration in `playlist_generator.py`; use focused helpers for track classification, playlist lookup/creation, pagination, batch submission, and final metadata.
 - Represent Spotify JSON responses as small typed data models or validated dictionaries at the API boundary. Keep grouping logic independent of HTTP and filesystem concerns.
-- Use `spotify_client.py` for pagination, retry/backoff, and endpoint details; use `cache.py` for playlist index, offset, and pending additions.
+- Use `spotify.py` for pagination, retry/backoff, and endpoint details; use `cache.py` for playlist index, offset, and pending additions.
 - Resolve the current user once per run. Only match/manage playlists with the exact configured prefix `Liked Songs - `; never clear or mutate other playlists.
 - Keep additions bounded at 40 items per request. Persist work before advancing the progress checkpoint. Recover pending writes before processing new tracks.
 - On a fresh run, clear managed playlists as specified. On resume, do not clear them. Finalize descriptions/visibility only after all track and artist work succeeds; remove transient state only after successful completion.
@@ -25,9 +25,9 @@ Implement the playlist orchestration layer as a finite Python job using an injec
 ## Project structure additions
 - `Python/src/auto_playlist/playlist_generator.py` — top-level orchestration and run lifecycle.
 - `Python/src/auto_playlist/grouping.py` — decade/year/recent/genre/artist playlist-name rules.
-- `Python/src/auto_playlist/spotify_client.py` — API interface consumed by orchestration (implemented by feature 002's authenticated client).
-- `Python/src/auto_playlist/cache.py` — cache interface consumed by orchestration (implemented by feature 004).
-- `Python/tests/unit/test_playlist_generator.py` — orchestration, failure, and resume tests.
+- `Python/src/auto_playlist/spotify.py` — authenticated API client consumed by orchestration (feature 002).
+- `Python/src/auto_playlist/cache.py` — atomic filesystem cache implementation (feature 004).
+- `Python/tests/unit/test_generator.py` — orchestration, failure, and resume tests.
 - `Python/tests/fixtures/spotify/` — sanitized fixture payloads for profiles, tracks, playlists, artists, and API errors.
 
 ## Implementation sequence

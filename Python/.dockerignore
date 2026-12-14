@@ -1,0 +1,17 @@
+.git
+.github
+.specify
+.venv
+__pycache__
+.pytest_cache
+.coverage
+htmlcov
+*.py[cod]
+*.egg-info
+**/*.egg-info
+tests
+.env
+.env.*
+data
+*.token
+spotify-refresh-token

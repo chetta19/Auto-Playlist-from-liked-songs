@@ -1,0 +1,31 @@
+[build-system]
+requires = ["setuptools>=75", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "auto-playlist-from-liked-songs"
+version = "0.1.0"
+description = "Headless Spotify liked-songs playlist generator for Azure Container Apps Jobs"
+readme = "README.md"
+requires-python = ">=3.15"
+dependencies = [
+  "httpx>=0.28,<1",
+]
+
+[project.optional-dependencies]
+test = [
+  "pytest>=8.3,<10",
+  "ruff>=0.9,<1",
+]
+
+[project.scripts]
+auto-playlist = "auto_playlist.cli:main"
+auto-playlist-auth-setup = "auto_playlist.auth_setup:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["src"]
+addopts = "-ra"

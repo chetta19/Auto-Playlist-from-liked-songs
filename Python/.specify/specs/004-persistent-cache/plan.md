@@ -1,7 +1,7 @@
 # Implementation Plan: Persistent mounted cache and resume
 
 **Spec:** `spec.md`  
-**Status:** Proposed — planning only; no implementation is included in this change.
+**Status:** Implementation work is tracked in this PR.
 
 ## Summary
 Implement a small filesystem-backed cache under one validated `CACHE_DIR` with atomic JSON/checkpoint writes, safe restart behavior, and no token storage. Keep the storage boundary independent of Spotify so tests can cover recovery and failures in temporary directories.
@@ -23,7 +23,7 @@ Implement a small filesystem-backed cache under one validated `CACHE_DIR` with a
 ## Project structure additions
 - `Python/src/auto_playlist/cache.py` — cache protocol, filesystem implementation, serialization/versioning.
 - `Python/tests/unit/test_cache.py` — atomic writes, corrupt state, cache version, writeability, cleanup, and path confinement.
-- `Python/tests/unit/test_resume.py` — restart orchestration using fake API responses and temporary cache directories.
+- `Python/tests/unit/test_generator.py` — restart/resume orchestration using fake API responses and temporary cache directories.
 
 ## Implementation sequence
 1. Define cache filenames, schema/version, and state-transition ownership with feature 001.

@@ -1,7 +1,7 @@
 # Implementation Plan: Environment-based job configuration
 
 **Spec:** `spec.md`  
-**Status:** Proposed — planning only; no implementation is included in this change.
+**Status:** Implementation work is tracked in this PR.
 
 ## Summary
 Build a single startup configuration boundary that reads and validates all runtime settings from environment variables before authentication, filesystem mutation, or Spotify playlist changes. Keep secret values out of diagnostics and align defaults with the approved feature specs.

@@ -1,111 +1,145 @@
-# Python version: specification and Azure Container Apps runbook (draft)
+# Python Auto Playlist from Liked Songs
 
-> **Status: specification only.** This folder currently contains feature specifications and this planned operator guide. It does not yet contain a Python script, dependencies, a Dockerfile, a GitHub Actions workflow, or deployable Azure resources. This PR intentionally does not implement application code. The runbook below describes the intended first-release workflow; commands and exact Azure resource properties will be validated when implementation begins.
+A headless Python 3.15 port of the repository's .NET Spotify playlist generator. It runs as a finite process, suitable for local use or an Azure Container Apps Job. Its source, tests, container definition, and GitHub Actions workflow are in this folder/repository.
 
-## What the planned Python job does
+> **Caution:** A fresh run clears the contents of playlists whose names start with `Liked Songs - ` before rebuilding them. It does not clear unrelated playlists. Review this behavior before connecting a production Spotify account. At successful completion, managed playlists are made public and their descriptions are updated.
 
-The Python program will be a headless, finite-running port of the existing .NET Auto Playlist from Liked Songs application. On each run it will:
+## What the job does
 
-1. Read required Spotify credentials and optional behavior settings from environment variables.
-2. Exchange a pre-provisioned Spotify refresh token directly with Spotify for an access token. It will not open a browser or host a callback listener.
-3. Load its managed-playlist cache and progress state from `CACHE_DIR` (default `/data`), which should be an Azure Files mount in Azure.
-4. Page through liked tracks and maintain playlists named with the `Liked Songs - ` prefix. Existing options include decade, user, year, recent likes, genre, and artist playlists.
-5. Batch playlist writes, apply bounded API retries/pacing, persist progress for restart recovery, and log operational progress without logging secrets.
-6. Finalize managed playlist descriptions/visibility as the .NET version does, remove transient checkpoint state on success, and exit with a status suitable for Container Apps Job success/failure reporting.
+Each execution validates settings, refreshes a Spotify access token directly from the configured refresh token, loads recovery state from `CACHE_DIR`, and processes liked songs into configured decade, user, year, recent-like, genre, and artist playlists. It paginates Spotify responses, batches additions in groups of no more than 40, observes rate limits, and records progress for restart recovery. It does **not** implement discover-rest-of-album playlists.
 
-The job only manages playlists with the `Liked Songs - ` prefix. Current effective defaults for the in-scope features are year, genre, and artist playlists enabled, with a minimum of `25` liked tracks per artist. These settings will be overridable using environment variables below. A fresh run without a saved checkpoint clears managed playlists before rebuilding them; operators should review this behavior before the first production run.
+Spotify credentials are not stored in the cache. Cache/checkpoint state is written beneath `CACHE_DIR` (default `/data`); mount persistent writable storage there in Azure. The first version expects a single job execution per account/cache location at a time.
 
-## Planned environment variables
+## Local development and tests
+
+Use Python 3.15.
+
+```bash
+cd Python
+python3.15 -m venv .venv
+. .venv/bin/activate
+python -m pip install -e '.[test]'
+python -m pytest -q
+```
+
+The unit suite uses fake values and mocked Spotify/token-endpoint answers; it blocks outbound sockets and never calls Spotify, Azure, or Key Vault. The same suite runs in GitHub Actions under Python 3.15.
+
+## One-time Spotify authorization on your local machine
+
+The scheduled Azure job never opens a browser. Authorize the Spotify account once on a trusted local computer and put the resulting refresh token in Azure Key Vault.
+
+1. In the Spotify Developer Dashboard, create/select your app and note its Client ID and Client Secret.
+2. Add this exact redirect URI to the app's Redirect URIs: `http://127.0.0.1:5000/callback`. The local helper must use the same URI. Keep port `5000` available during authorization.
+3. From the `Python/` directory with the environment activated, set the app credentials locally. Do not type the Client Secret as a command-line argument or commit a local env file.
+
+   Bash/zsh:
+   ```bash
+   read -r -p 'Spotify Client ID: ' SPOTIFY_CLIENT_ID
+   export SPOTIFY_CLIENT_ID
+   read -r -s -p 'Spotify Client Secret: ' SPOTIFY_CLIENT_SECRET; echo
+   export SPOTIFY_CLIENT_SECRET
+   python -m auto_playlist auth-setup
+   unset SPOTIFY_CLIENT_ID SPOTIFY_CLIENT_SECRET
+   ```
+
+   PowerShell:
+   ```powershell
+   $env:SPOTIFY_CLIENT_ID = Read-Host 'Spotify Client ID'
+   $secret = Read-Host 'Spotify Client Secret' -AsSecureString
+   $env:SPOTIFY_CLIENT_SECRET = [Net.NetworkCredential]::new('', $secret).Password
+   python -m auto_playlist auth-setup
+   Remove-Item Env:SPOTIFY_CLIENT_ID, Env:SPOTIFY_CLIENT_SECRET
+   ```
+
+4. The helper opens Spotify in a browser. Sign in, review and approve the requested profile, library, and playlist permissions. Spotify redirects to the loopback callback on your computer; the helper validates the OAuth state and exchanges the one-time code.
+5. The helper saves only the refresh token (not the access token or Client Secret) to `~/.config/auto-playlist/spotify-refresh-token` with owner-only file permissions. It does not print the token. If the browser cannot open automatically, the helper displays the authorization URL; use it only on your own machine.
+6. In Azure Key Vault, create/update three secrets: `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, and `SPOTIFY_REFRESH_TOKEN`. Copy the refresh token from the protected local file into the last secret using the Azure Portal or your approved secure secret-management workflow. Do not put it in Git, an image, command history, or the mounted cache. Remove the local token file after confirming the Key Vault secret was saved.
+
+The local helper supports `--redirect-uri` and `--output` if you need a different registered loopback URI or local token-file path. The redirect must remain an HTTP loopback address and the exact registered URI must match. If Spotify later revokes/replaces the refresh token, repeat this authorization process and update the Key Vault secret.
+
+## Environment variables
 
 | Variable | Required | Default | Description |
 |---|---:|---|---|
-| `SPOTIFY_CLIENT_ID` | Yes | — | Spotify developer application client ID. |
-| `SPOTIFY_CLIENT_SECRET` | Yes | — | Spotify developer application client secret; inject as a secret. |
-| `SPOTIFY_REFRESH_TOKEN` | Yes | — | User-authorized refresh token; inject as a secret. |
-| `CACHE_DIR` | No | `/data` | Directory for cache, progress, and pending additions. Mount persistent writable storage here in Azure. |
+| `SPOTIFY_CLIENT_ID` | Yes | — | Spotify application Client ID; provide to the job through an Azure secret reference. |
+| `SPOTIFY_CLIENT_SECRET` | Yes | — | Spotify application Client Secret; provide through an Azure secret reference. |
+| `SPOTIFY_REFRESH_TOKEN` | Yes | — | Pre-authorized user's refresh token; provide through an Azure secret reference. |
+| `CACHE_DIR` | No | `/data` | Directory for the managed-playlist index, progress, and pending additions. Mount persistent writable storage here in Azure. |
 | `PLAYLIST_BY_YEAR` | No | `true` | Create per-year playlists. |
-| `PLAYLIST_BY_GENRE` | No | `true` | Create selected genre playlists. |
-| `PLAYLIST_BY_ARTIST` | No | `true` | Create artist playlists. |
+| `PLAYLIST_BY_GENRE` | No | `true` | Create selected genre playlists (`Metal`, `Rock`, `Pop`, `Punk`, `Quebecois`). |
+| `PLAYLIST_BY_ARTIST` | No | `true` | Create playlists per artist. |
 | `PLAYLIST_ARTIST_MIN_LIKES` | No | `25` | Minimum liked tracks required for an artist playlist. |
-| `SPOTIFY_REQUEST_DELAY_MS` | No | `2500` | Pacing delay between Spotify operations. |
-| `SPOTIFY_RETRY_MAX_ATTEMPTS` | No | `10` | Maximum bounded retry attempts. |
+| `SPOTIFY_REQUEST_DELAY_MS` | No | `2500` | Minimum spacing between Spotify API requests; use `0` only for tests or controlled development. |
+| `SPOTIFY_RETRY_MAX_ATTEMPTS` | No | `10` | Maximum attempts for rate-limited/transient Spotify API requests. |
 
-The eventual implementation will validate values on startup. Store only the three Spotify credentials as secrets; playlist options and pacing values are ordinary environment variables. Exact boolean formats and supported limits will be documented with the implementation.
+Booleans accept only case-insensitive `true` or `false`. Integer and required-value errors fail at startup before playlist mutations and do not echo secret values. The Spotify token is refreshed in memory when missing/near expiry; it is never written to `CACHE_DIR`. If Spotify returns a replacement refresh token, the job uses it only in memory for that process and warns the operator to update Key Vault before the next run.
 
-## Unit tests and required GitHub CI gate (planned)
+## Required tests and merge gate
 
-The Python implementation MUST include unit tests for each feature, including success, error, and boundary cases. Spotify API and token-endpoint behavior MUST be exercised with deterministic mocked responses; unit tests must not call Spotify or Azure, require real credentials, or depend on external network access. Cache tests should use temporary directories and simulate storage errors where relevant.
+The GitHub Actions workflow `.github/workflows/python-tests-and-publish.yml` runs the complete mocked unit suite on every pull request to `main` and on pushes to `main`. The `Python unit tests` status check must be configured as required in the repository's `main` branch rules before merge. A failed, pending, cancelled, skipped, or missing check must block merge. CI tests do not receive Spotify, Azure, or Docker Hub credentials.
 
-A GitHub Actions workflow MUST run the complete Python unit-test suite for every pull request targeting `main`. Its stable status check (proposed name: `Python unit tests`) MUST be configured as required by the repository's merge policy. A failed, pending, cancelled, skipped, or missing required check must block merging. The unit-test job must not access production secrets or cloud resources. Azure deployment checks are separate and do not replace this test gate.
+## Publish the image to public Docker Hub
 
-After tests pass on a trusted push to `main`, GitHub Actions MUST build and publish the container image to the configured **public Docker Hub repository** with the `latest` tag. Pull requests run tests but do not publish images. Docker Hub push credentials must be stored as protected GitHub Actions secrets and must not be exposed to pull-request jobs. The Azure Container Apps Job will pull the public `<dockerhub-namespace>/<image-repository>:latest` image; `latest` is mutable, so the deployment runbook must explain how to refresh the job after a new image is published.
+Before the first publish:
 
-These are specification requirements only: this documentation-only change does not add the test suite, workflow, Docker image, or repository branch-protection settings. Those must be delivered and enabled with the Python implementation before it is eligible to merge.
+1. Create a Docker Hub repository and set its visibility to **Public**. Choose the namespace and repository name that Azure will pull.
+2. In GitHub repository **Settings → Secrets and variables → Actions**, add secrets `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN` (a dedicated Docker Hub access token with push permission).
+3. Add variables `DOCKERHUB_NAMESPACE` and `DOCKERHUB_REPOSITORY` with the public namespace/repository values.
+4. Configure the `Python unit tests` check as required for `main`.
 
-## Azure Container Apps Job setup (planned)
+Pull requests only run tests. A push to `main` runs tests first; only if they pass does the separate publish job log in and publish `DOCKERHUB_NAMESPACE/DOCKERHUB_REPOSITORY:latest`. Docker Hub credentials are only available to that trusted publish job, never to pull-request code. The image must contain no Spotify credentials or private configuration.
 
-This is a step-by-step deployment outline, not an executable deployment script. Replace every placeholder (for example `<resource-group>`) with your values. Azure CLI syntax and storage/Key Vault settings will be checked against the target Container Apps API when this guide is implemented.
+The `latest` tag is mutable. Treat it as a deployment pointer, not an immutable release identifier. After a new image is published, use the Azure Portal/CLI procedure supported by your Container Apps Job API version to update/save the job template or otherwise trigger an image refresh, then start a new execution and verify it uses the new image. An already-running execution is not replaced in place.
 
-### 1. Prerequisites
+## Azure Container Apps Job setup
 
-- An Azure subscription with permission to create Azure Container Apps environments/jobs, Azure Files storage, managed identities, and Key Vault access assignments.
-- Azure CLI with the Container Apps extension/features required by the current Azure CLI release.
-- A Spotify developer application, a public Docker Hub repository, and the Python image source (to be added in a later implementation PR).
-- GitHub repository access to configure protected Docker Hub publishing secrets and the required test status check.
-- A dedicated resource group, Azure region, and Container Apps environment. Choose a supported region and networking setup for your organization.
+The Azure resource names, subscription, region, Docker Hub namespace, and repository are placeholders. Use your organization's approved Azure networking, identity, and logging policies.
 
-### 2. Prepare Spotify user authorization and Key Vault
+### 1. Create the Azure prerequisites
 
-1. Configure the Spotify developer app and the exact redirect URI required by the implementation's one-time authorization helper/instructions. The scheduled job itself will not perform browser authorization.
-2. Complete Spotify user consent outside Azure and obtain a refresh token with the scopes required to read the user's profile, private playlists and library, and modify public/private playlists.
-3. Create Azure Key Vault secrets for the Spotify client ID, client secret, and refresh token. Do not put values in shell history, source control, image build arguments, or ordinary job environment variables.
-4. Create/assign a managed identity for the Container Apps Job and grant the identity the least-privilege Key Vault permission needed to read those three secrets (typically the Key Vault Secrets User role when using Azure RBAC).
-5. Configure Container Apps to use that identity when resolving Key Vault-backed secrets. Define three Container Apps secrets using Key Vault secret references, and map them into the job's `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, and `SPOTIFY_REFRESH_TOKEN` environment variables through secret references.
-6. When Spotify invalidates or rotates the refresh token, obtain a replacement through the user-consent flow, update the Key Vault secret, and ensure the next job revision/execution resolves the current secret. The job will not write tokens back to Key Vault.
+- Create a resource group, Azure Container Apps environment, and Azure Key Vault.
+- Create a user-assigned or system-assigned managed identity for the Container Apps Job. Grant it least-privilege permission to read the three Spotify secrets in Key Vault, and configure Container Apps to use the identity for Key Vault secret resolution.
+- Create an Azure Storage account and Azure Files share for the job state. Register the share with the Container Apps environment using the supported storage configuration for that environment.
+- Confirm the public Docker Hub image repository exists and GitHub Actions has the publishing secrets/variables described above.
 
-### 3. Create persistent Azure Files storage
+### 2. Configure Key Vault-backed Container Apps secrets
 
-1. Create a storage account and Azure Files share sized for the app's playlist cache and recovery files.
-2. Register that share as persistent storage for the Container Apps environment using the supported storage configuration for your environment.
-3. Add a volume to the job template and mount the share at `/data` with read/write access.
-4. Set `CACHE_DIR=/data` in the job environment. Verify that the job identity/runtime can write to the mount before allowing a production run.
-5. Use the same share and cache path for subsequent executions. Do not run overlapping executions against the same account/cache directory; the initial design does not include a distributed lock.
+1. In the Container Apps Job's secret configuration, add references to the three Key Vault secret URIs using the configured managed identity.
+2. Map each Container Apps secret to an environment variable using `secretRef`: `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, and `SPOTIFY_REFRESH_TOKEN`.
+3. Keep the values out of plain environment configuration, deployment files, image build arguments, and logs. Rotate a revoked Spotify refresh token by repeating the local authorization flow and updating the Key Vault secret.
 
-### 4. Publish the application image to Docker Hub
+### 3. Mount persistent cache storage
 
-After implementation supplies the Dockerfile and GitHub Actions workflow, configure the Docker Hub namespace and public repository as non-secret workflow variables. Store a Docker Hub username and scoped push token as protected GitHub Actions secrets. The workflow must run unit tests first and publish only after tests pass on a trusted push to `main`; it must not publish from pull-request workflows. The published image reference will be `<dockerhub-namespace>/<image-repository>:latest`.
+1. Add the registered Azure Files share as a volume in the Job template and mount it read/write at `/data`.
+2. Set `CACHE_DIR=/data` and verify the container user can write to the mount before allowing Spotify mutations.
+3. Use the same share for subsequent executions. Do not run overlapping job executions against the same Spotify account/cache path; the first version has no distributed lock.
 
-Do not pass Spotify credentials as build arguments or bake them into the image. Do not give Docker Hub push credentials to the test job or expose them to pull-request code. Because `latest` is mutable, follow the documented Container Apps update/refresh procedure after a new image is published and verify the job template/revision points at the expected image before execution.
+### 4. Create the Container Apps Job
 
-### 5. Create and configure the Container Apps Job
+1. Create a finite Container Apps Job using the public Docker Hub image `DOCKERHUB_NAMESPACE/DOCKERHUB_REPOSITORY:latest`. Do not add Docker Hub push credentials to Azure; public image pulls do not use the GitHub publisher secret.
+2. Attach the Key Vault secret references and the Azure Files volume mount.
+3. Add ordinary environment variables as needed. Playlist flags/thresholds, request pacing, retry count, and `CACHE_DIR` can be changed without rebuilding the image.
+4. Configure a reasonable execution timeout/retry policy and prevent overlapping executions that share the same cache.
+5. Choose manual/on-demand execution or set a cron schedule. Send stdout/stderr to the approved Azure logging destination and restrict log access.
 
-1. Create a Container Apps Job in the chosen Container Apps environment and configure it to pull the public Docker Hub image `<dockerhub-namespace>/<image-repository>:latest`. The job needs no Docker Hub push credentials for a public image.
-2. Configure the job as a finite execution with bounded timeout/retry settings appropriate to the size of the liked-songs library.
-3. Attach the Key Vault-backed secret references and map them to the required Spotify environment variables.
-4. Add the cache volume and mount it at `/data`; set `CACHE_DIR=/data`.
-5. Set the ordinary playlist configuration variables as needed. The defaults are listed above; these do not require rebuilding the image.
-6. Choose either manual/on-demand execution or a cron schedule. Set concurrency to avoid two runs using the same cache at once.
-7. Send stdout/stderr to the configured Azure logging destination and restrict access to those logs. The app is designed to redact secrets, but logs should still be treated as operational data.
+### 5. Validate and operate
 
-### 6. Validate and operate
-
-1. Start one manual execution before enabling a schedule. Confirm that the job resolves Key Vault secrets, writes files to the Azure Files mount, and can reach Spotify's API.
-2. After a new `latest` image is published, follow the configured Container Apps update/refresh procedure before the next run; verify the job template/revision is set to the public Docker Hub `latest` image. A running execution is not updated in place.
-3. Review logs for authentication, pagination, rate-limit handling, playlist progress, and final completion. Confirm the job exit code and playlist changes in Spotify.
-4. Verify persistence by confirming cache state remains on the share and is visible to a later execution.
-5. Enable a schedule only after confirming the managed-playlist clearing/rebuild behavior is acceptable. Monitor failed executions and Spotify rate-limit/authentication errors.
-6. For an invalid/revoked refresh token, update the Key Vault-backed secret using the one-time user-consent process and rerun. For storage failures, check mount configuration, share availability, and write permissions.
+1. Start one manual execution before enabling a schedule. Verify Key Vault resolution, cache writes to the Azure Files mount, Spotify authentication, playlist updates, and a successful exit code.
+2. Review redacted logs for pagination, rate limits, progress, and completion. Verify that unrelated playlists were not changed and that managed playlists have the expected names/visibility.
+3. Verify persistence by starting another execution with the same storage mount and confirming it can read the existing cache.
+4. When a new `latest` image is published, trigger the supported job-template/image refresh procedure and verify the next execution uses it.
+5. Enable scheduling only after reviewing the fresh-run clearing behavior. Monitor failed executions, Spotify authentication/rate-limit errors, Key Vault access, and storage write failures.
 
 ## Specification, plan, and task index
 
-- [Playlist generation parity spec](.specify/specs/001-playlist-generation/spec.md) · [plan](.specify/specs/001-playlist-generation/plan.md) · [tasks](.specify/specs/001-playlist-generation/tasks.md)
-- [Headless Spotify authentication and token refresh spec](.specify/specs/002-spotify-token-refresh/spec.md) · [plan](.specify/specs/002-spotify-token-refresh/plan.md) · [tasks](.specify/specs/002-spotify-token-refresh/tasks.md)
-- [Environment-based job configuration spec](.specify/specs/003-environment-configuration/spec.md) · [plan](.specify/specs/003-environment-configuration/plan.md) · [tasks](.specify/specs/003-environment-configuration/tasks.md)
-- [Persistent mounted cache and resume spec](.specify/specs/004-persistent-cache/spec.md) · [plan](.specify/specs/004-persistent-cache/plan.md) · [tasks](.specify/specs/004-persistent-cache/tasks.md)
-- [Azure Container Apps Job deployment spec](.specify/specs/005-azure-container-app-job/spec.md) · [plan](.specify/specs/005-azure-container-app-job/plan.md) · [tasks](.specify/specs/005-azure-container-app-job/tasks.md)
-- [Required mocked unit tests and GitHub CI merge gate spec](.specify/specs/006-unit-tests-and-github-ci/spec.md) · [plan](.specify/specs/006-unit-tests-and-github-ci/plan.md) · [tasks](.specify/specs/006-unit-tests-and-github-ci/tasks.md)
+- [Playlist generation parity](.specify/specs/001-playlist-generation/spec.md) · [plan](.specify/specs/001-playlist-generation/plan.md) · [tasks](.specify/specs/001-playlist-generation/tasks.md)
+- [Headless Spotify authentication](.specify/specs/002-spotify-token-refresh/spec.md) · [plan](.specify/specs/002-spotify-token-refresh/plan.md) · [tasks](.specify/specs/002-spotify-token-refresh/tasks.md)
+- [Environment configuration](.specify/specs/003-environment-configuration/spec.md) · [plan](.specify/specs/003-environment-configuration/plan.md) · [tasks](.specify/specs/003-environment-configuration/tasks.md)
+- [Persistent cache](.specify/specs/004-persistent-cache/spec.md) · [plan](.specify/specs/004-persistent-cache/plan.md) · [tasks](.specify/specs/004-persistent-cache/tasks.md)
+- [Azure Container Apps Job](.specify/specs/005-azure-container-app-job/spec.md) · [plan](.specify/specs/005-azure-container-app-job/plan.md) · [tasks](.specify/specs/005-azure-container-app-job/tasks.md)
+- [Required unit tests and CI](.specify/specs/006-unit-tests-and-github-ci/spec.md) · [plan](.specify/specs/006-unit-tests-and-github-ci/plan.md) · [tasks](.specify/specs/006-unit-tests-and-github-ci/tasks.md)
 - [Python port constitution](.specify/memory/constitution.md)
 
 ## Security note
 
-The existing .NET `appsettings.json` contains credential-looking values committed to the repository. Treat any real values there as exposed: rotate them before using the Python version, and do not copy them into these docs, environment files, or deployment history. The Python specs require all credentials to be supplied via Azure Key Vault-backed Container Apps secrets.
+The existing .NET `appsettings.json` contains credential-looking values committed to the repository. Treat any real values there as exposed: rotate them before using this Python version. Never copy them into this Python project, local dotenv files, Docker images, or Azure deployment history.
