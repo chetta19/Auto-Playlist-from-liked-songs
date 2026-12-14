@@ -93,42 +93,286 @@ The `latest` tag is mutable. Treat it as a deployment pointer, not an immutable 
 
 ## Azure Container Apps Job setup
 
-The Azure resource names, subscription, region, Docker Hub namespace, and repository are placeholders. Use your organization's approved Azure networking, identity, and logging policies.
+The following examples use **PowerShell syntax with the Azure CLI (`az`)**. They are a guided template, not a single copy/paste deployment: replace the placeholders, run the steps in order, and confirm CLI options with `az <command> --help` if your Azure CLI/Container Apps extension differs. These commands create Azure resources and can incur costs. Spotify secrets and storage keys are entered through variables/prompts rather than literal values in the command history.
 
-### 1. Create the Azure prerequisites
+### 1. Prerequisites and names
 
-- Create a resource group, Azure Container Apps environment, and Azure Key Vault.
-- Create a user-assigned or system-assigned managed identity for the Container Apps Job. Grant it least-privilege permission to read the three Spotify secrets in Key Vault, and configure Container Apps to use the identity for Key Vault secret resolution.
-- Create an Azure Storage account and Azure Files share for the job state. Register the share with the Container Apps environment using the supported storage configuration for that environment.
-- Confirm the public Docker Hub image repository exists and GitHub Actions has the publishing secrets/variables described above.
+You need an Azure subscription with permission to create a resource group, Container Apps environment/job, Key Vault, managed identity, role assignments, storage account, and Azure Files share. Install/update Azure CLI and the Container Apps extension, and sign in:
 
-### 2. Configure Key Vault-backed Container Apps secrets
+```powershell
+az login
+az extension add --name containerapp --upgrade
+az provider register --namespace Microsoft.App
+az provider register --namespace Microsoft.OperationalInsights
+az provider register --namespace Microsoft.Storage
+```
 
-1. In the Container Apps Job's secret configuration, add references to the three Key Vault secret URIs using the configured managed identity.
-2. Map each Container Apps secret to an environment variable using `secretRef`: `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, and `SPOTIFY_REFRESH_TOKEN`.
-3. Keep the values out of plain environment configuration, deployment files, image build arguments, and logs. Rotate a revoked Spotify refresh token by repeating the local authorization flow and updating the Key Vault secret.
+Set your resource names once in this PowerShell session. Storage account and Key Vault names must be globally unique; the storage account name must be lowercase letters/numbers and 3–24 characters. Choose a supported Azure region and review the SKU/replication cost before creating resources.
 
-### 3. Mount persistent cache storage
+```powershell
+$SubscriptionId = "<your-subscription-id>"
+$Location = "canadacentral"
+$ResourceGroup = "rg-auto-playlist"
+$EnvironmentName = "cae-auto-playlist"
+$JobName = "auto-playlist-job"
+$IdentityName = "id-auto-playlist-job"
+$KeyVaultName = "<globally-unique-key-vault-name>"
+$StorageAccountName = "<globally-unique-lowercase-storage-name>"
+$FileShareName = "playlist-cache"
+$EnvironmentStorageName = "playlist-cache"
+$DockerHubNamespace = "davcha"
+$DockerHubRepository = "auto-playlist-from-liked-songs"
+$Image = "${DockerHubNamespace}/${DockerHubRepository}:latest"
 
-1. Add the registered Azure Files share as a volume in the Job template and mount it read/write at `/data`.
-2. Set `CACHE_DIR=/data` and verify the container user can write to the mount before allowing Spotify mutations.
-3. Use the same share for subsequent executions. Do not run overlapping job executions against the same Spotify account/cache path; the first version has no distributed lock.
+az account set --subscription $SubscriptionId
+az group create --name $ResourceGroup --location $Location --output table
+az containerapp env create `
+  --name $EnvironmentName `
+  --resource-group $ResourceGroup `
+  --location $Location
+```
 
-### 4. Create the Container Apps Job
+The Docker Hub repository must already exist with **Public** visibility. Before the first push to `main`, configure GitHub Actions as described in [Publish the image](#4-prepare-github-and-docker-hub-publishing) below. The PR test workflow does not publish an image.
 
-1. Create a finite Container Apps Job using the public Docker Hub image `DOCKERHUB_NAMESPACE/DOCKERHUB_REPOSITORY:latest`. Do not add Docker Hub push credentials to Azure; public image pulls do not use the GitHub publisher secret.
-2. Attach the Key Vault secret references and the Azure Files volume mount.
-3. Add ordinary environment variables as needed. Playlist flags/thresholds, request pacing, retry count, and `CACHE_DIR` can be changed without rebuilding the image.
-4. Configure a reasonable execution timeout/retry policy and prevent overlapping executions that share the same cache.
-5. Choose manual/on-demand execution or set a cron schedule. Send stdout/stderr to the approved Azure logging destination and restrict log access.
+### 2. Create the managed identity and Key Vault
 
-### 5. Validate and operate
+Create a user-assigned identity for the job. Container Apps uses this identity to resolve the Key Vault-backed secrets; the Python process itself reads the resulting environment variables and does not need a Key Vault SDK.
 
-1. Start one manual execution before enabling a schedule. Verify Key Vault resolution, cache writes to the Azure Files mount, Spotify authentication, playlist updates, and a successful exit code.
-2. Review redacted logs for pagination, rate limits, progress, and completion. Verify that unrelated playlists were not changed and that managed playlists have the expected names/visibility.
-3. Verify persistence by starting another execution with the same storage mount and confirming it can read the existing cache.
-4. When a new `latest` image is published, trigger the supported job-template/image refresh procedure and verify the next execution uses it.
-5. Enable scheduling only after reviewing the fresh-run clearing behavior. Monitor failed executions, Spotify authentication/rate-limit errors, Key Vault access, and storage write failures.
+```powershell
+$Identity = az identity create `
+  --name $IdentityName `
+  --resource-group $ResourceGroup `
+  --location $Location `
+  --output json | ConvertFrom-Json
+$IdentityId = $Identity.id
+$IdentityPrincipalId = $Identity.principalId
+
+az keyvault create `
+  --name $KeyVaultName `
+  --resource-group $ResourceGroup `
+  --location $Location `
+  --enable-rbac-authorization true `
+  --output table
+$KeyVaultId = az keyvault show `
+  --name $KeyVaultName `
+  --resource-group $ResourceGroup `
+  --query id --output tsv
+$KeyVaultUri = az keyvault show `
+  --name $KeyVaultName `
+  --resource-group $ResourceGroup `
+  --query properties.vaultUri --output tsv
+
+az role assignment create `
+  --assignee-object-id $IdentityPrincipalId `
+  --assignee-principal-type ServicePrincipal `
+  --role "Key Vault Secrets User" `
+  --scope $KeyVaultId
+```
+
+Role assignments can take a few minutes to propagate. Keep the identity resource ID in `$IdentityId`; it will be attached to the job and referenced by the job's Key Vault secret configuration.
+
+### 3. Put Spotify values in Key Vault
+
+First create/select a Spotify developer app and register this exact redirect URI: `http://127.0.0.1:5000/callback`. On your local machine, run the local authorization helper described in [One-time Spotify authorization](#one-time-spotify-authorization-on-your-local-machine). It saves the refresh token to `~/.config/auto-playlist/spotify-refresh-token` with owner-only permissions.
+
+The following PowerShell example reads the Client Secret without echoing it and reads the refresh token from that local file. `az keyvault secret set` receives each value through a variable; do not replace these variables with literal secrets in a command. If your organization prohibits secrets in process arguments, set the three Key Vault values through the Azure Portal's secret-entry UI instead. Never commit the token file or paste secret values into chat.
+
+```powershell
+$SpotifyClientId = Read-Host "Spotify Client ID"
+$SpotifyClientSecretSecure = Read-Host "Spotify Client Secret" -AsSecureString
+$SecretBstr = [Runtime.InteropServices.Marshal]::SecureStringToBSTR($SpotifyClientSecretSecure)
+try {
+  $SpotifyClientSecret = [Runtime.InteropServices.Marshal]::PtrToStringBSTR($SecretBstr)
+  $RefreshTokenPath = Join-Path $HOME ".config/auto-playlist/spotify-refresh-token"
+  $SpotifyRefreshToken = (Get-Content -Path $RefreshTokenPath -Raw).Trim()
+
+  az keyvault secret set --vault-name $KeyVaultName --name "spotify-client-id" `
+    --value $SpotifyClientId --output none
+  az keyvault secret set --vault-name $KeyVaultName --name "spotify-client-secret" `
+    --value $SpotifyClientSecret --output none
+  az keyvault secret set --vault-name $KeyVaultName --name "spotify-refresh-token" `
+    --value $SpotifyRefreshToken --output none
+}
+finally {
+  if ($SecretBstr -ne [IntPtr]::Zero) {
+    [Runtime.InteropServices.Marshal]::ZeroFreeBSTR($SecretBstr)
+  }
+  Remove-Variable SpotifyClientSecret, SpotifyRefreshToken -ErrorAction SilentlyContinue
+}
+```
+
+After confirming the secrets were saved, remove the local refresh-token file. If Spotify revokes/replaces the token, repeat the local consent process and update the `spotify-refresh-token` Key Vault secret. The scheduled job never performs browser consent.
+
+### 4. Prepare GitHub and Docker Hub publishing
+
+Create a Docker Hub repository named `auto-playlist-from-liked-songs` under the `davcha` namespace and set it to **Public**. Create a Docker Hub access token with permission to push to that repository. In GitHub, open **Settings → Secrets and variables → Actions** and add these **repository secrets**:
+
+- `DOCKERHUB_USERNAME`: the Docker Hub account username used to authenticate.
+- `DOCKERHUB_TOKEN`: the Docker Hub access token. Do not share or commit it.
+
+Add these **repository variables**:
+
+- `DOCKERHUB_NAMESPACE`: `davcha`
+- `DOCKERHUB_REPOSITORY`: `auto-playlist-from-liked-songs`
+
+If you have GitHub CLI installed and authenticated for this repository, the non-secret variables can also be set from PowerShell:
+
+```powershell
+gh variable set DOCKERHUB_NAMESPACE --body "davcha"
+gh variable set DOCKERHUB_REPOSITORY --body "auto-playlist-from-liked-songs"
+```
+
+Add the two secrets through GitHub's UI (or `gh secret set` interactively); never put the token in a command literal. The workflow runs the unit tests on pull requests, but publishes only on a trusted push to `main` after the tests pass. It pushes `davcha/auto-playlist-from-liked-songs:latest`. The Azure Job does not need the Docker Hub push token because this image is public.
+
+### 5. Create the Azure Files share and register it with the environment
+
+Create a StorageV2 account and a file share. The storage account key is used to register the Azure Files share with the Container Apps environment; keep it in a PowerShell variable and do not print it or paste it into the README/deployment files.
+
+```powershell
+az storage account create `
+  --name $StorageAccountName `
+  --resource-group $ResourceGroup `
+  --location $Location `
+  --sku Standard_LRS `
+  --kind StorageV2 `
+  --min-tls-version TLS1_2 `
+  --output table
+
+$StorageKey = az storage account keys list `
+  --resource-group $ResourceGroup `
+  --account-name $StorageAccountName `
+  --query "[0].value" --output tsv
+
+az storage share create `
+  --name $FileShareName `
+  --account-name $StorageAccountName `
+  --account-key $StorageKey `
+  --output table
+
+az containerapp env storage set `
+  --name $EnvironmentName `
+  --resource-group $ResourceGroup `
+  --storage-name $EnvironmentStorageName `
+  --azure-file-account-name $StorageAccountName `
+  --azure-file-account-key $StorageKey `
+  --azure-file-share-name $FileShareName `
+  --access-mode ReadWrite
+
+Remove-Variable StorageKey
+```
+
+The job must mount this environment storage at `/data` and use `CACHE_DIR=/data`. Verify the container can write to the mount before it is allowed to change Spotify playlists. Persistent storage is required; the container's ephemeral filesystem is not sufficient for resume state.
+
+### 6. Create the Container Apps Job and configure its template
+
+Wait until GitHub Actions has published the public `latest` image before starting the job. Create a manual job first so it does not run on a schedule before its secrets and volume are configured, then attach the user-assigned identity:
+
+```powershell
+az containerapp job create `
+  --name $JobName `
+  --resource-group $ResourceGroup `
+  --environment $EnvironmentName `
+  --trigger-type Manual `
+  --replica-timeout 7200 `
+  --replica-retry-limit 1 `
+  --replica-completion-count 1 `
+  --parallelism 1 `
+  --image $Image `
+  --cpu 0.5 `
+  --memory 1Gi
+
+az containerapp job identity assign `
+  --name $JobName `
+  --resource-group $ResourceGroup `
+  --user-assigned $IdentityId
+```
+
+Save the following as `job-template.yaml` in your working directory. Replace `<KEY_VAULT_URI>` with the value in `$KeyVaultUri` (the URI should end in `/`) and `<USER_ASSIGNED_IDENTITY_RESOURCE_ID>` with `$IdentityId`. Keep this manifest free of secret values; it contains Key Vault secret URIs and references only.
+
+```yaml
+properties:
+  configuration:
+    triggerType: Schedule
+    scheduleTriggerConfig:
+      cronExpression: "0 3 * * *"
+      parallelism: 1
+      replicaCompletionCount: 1
+    replicaTimeout: 7200
+    replicaRetryLimit: 1
+    secrets:
+      - name: spotify-client-id
+        keyVaultUrl: "<KEY_VAULT_URI>secrets/spotify-client-id"
+        identity: "<USER_ASSIGNED_IDENTITY_RESOURCE_ID>"
+      - name: spotify-client-secret
+        keyVaultUrl: "<KEY_VAULT_URI>secrets/spotify-client-secret"
+        identity: "<USER_ASSIGNED_IDENTITY_RESOURCE_ID>"
+      - name: spotify-refresh-token
+        keyVaultUrl: "<KEY_VAULT_URI>secrets/spotify-refresh-token"
+        identity: "<USER_ASSIGNED_IDENTITY_RESOURCE_ID>"
+  template:
+    containers:
+      - name: auto-playlist
+        image: davcha/auto-playlist-from-liked-songs:latest
+        resources:
+          cpu: 0.5
+          memory: 1Gi
+        env:
+          - name: SPOTIFY_CLIENT_ID
+            secretRef: spotify-client-id
+          - name: SPOTIFY_CLIENT_SECRET
+            secretRef: spotify-client-secret
+          - name: SPOTIFY_REFRESH_TOKEN
+            secretRef: spotify-refresh-token
+          - name: CACHE_DIR
+            value: /data
+          - name: PLAYLIST_BY_YEAR
+            value: "true"
+          - name: PLAYLIST_BY_GENRE
+            value: "true"
+          - name: PLAYLIST_BY_ARTIST
+            value: "true"
+          - name: PLAYLIST_ARTIST_MIN_LIKES
+            value: "25"
+          - name: SPOTIFY_REQUEST_DELAY_MS
+            value: "2500"
+          - name: SPOTIFY_RETRY_MAX_ATTEMPTS
+            value: "10"
+        volumeMounts:
+          - volumeName: playlist-cache
+            mountPath: /data
+    volumes:
+      - name: playlist-cache
+        storageType: AzureFile
+        storageName: playlist-cache
+```
+
+Use Azure CLI to apply the template to the existing job. Review the CLI output and stop if secret resolution or storage registration reports an error:
+
+```powershell
+az containerapp job update `
+  --name $JobName `
+  --resource-group $ResourceGroup `
+  --yaml .\job-template.yaml
+```
+
+The example schedule runs once per day at 03:00 UTC; change the cron expression to suit your schedule. Keep `parallelism` at `1` because the first version does not provide a distributed lock for a shared cache. You can override the ordinary playlist and pacing variables in the template without rebuilding the image. Keep the three Spotify values as Key Vault references, never inline values.
+
+### 7. Run once, verify, then schedule
+
+Start a manual execution for the first validation. The job template is now scheduled, but a manual start lets you inspect it before leaving it to the cron schedule:
+
+```powershell
+az containerapp job start --name $JobName --resource-group $ResourceGroup
+az containerapp job execution list --name $JobName --resource-group $ResourceGroup --output table
+```
+
+In the Azure Portal, inspect the execution status and redacted console logs. Confirm the job resolves Key Vault secrets, can write to `/data`, authenticates to Spotify, updates only `Liked Songs - ` playlists, and exits successfully. Verify a second execution sees cache state from the same Azure Files share. Do not enable/leave the schedule until you have reviewed the fresh-run behavior: a fresh run clears managed playlists before rebuilding them.
+
+After a new image is published to the mutable `latest` tag, update the job template/image and start a new execution. For example, reapply the same public image reference through the job update workflow and verify the new execution uses the current image. A running execution is not replaced in place. Monitor failed executions, Key Vault access, storage writes, and Spotify rate limits/token errors.
+
+### 8. Require the test check before merging
+
+In GitHub repository settings, add `Python unit tests` as a required status check for the `main` branch. A green workflow run is not sufficient unless the branch ruleset actually requires the check. The current GitHub integration did not allow this repository's branch-protection settings to be inspected or changed, so have an administrator verify this setting.
 
 ## Specification, plan, and task index
 
